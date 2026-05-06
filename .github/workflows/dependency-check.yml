@@ -1,0 +1,83 @@
+name: Dependency Audit
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Every Monday at 6:00 UTC
+  workflow_dispatch: # Allow manual trigger
+
+env:
+  NODE_VERSION: "20"
+
+jobs:
+  audit:
+    name: Dependency Security Audit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: "npm"
+
+      - run: npm ci
+
+      - name: Run npm audit
+        id: audit
+        continue-on-error: true
+        run: |
+          npm audit --audit-level=moderate 2>&1 | tee audit-report.txt
+          if grep -q "found .* vulnerabilities" audit-report.txt; then
+            echo "has_vulnerabilities=true" >> $GITHUB_OUTPUT
+          else
+            echo "has_vulnerabilities=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Check for outdated packages
+        id: outdated
+        continue-on-error: true
+        run: |
+          npm outdated 2>&1 | tee outdated-report.txt
+          if [ -s outdated-report.txt ] && ! grep -q "All" outdated-report.txt; then
+            echo "has_outdated=true" >> $GITHUB_OUTPUT
+          else
+            echo "has_outdated=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Create issue for vulnerabilities
+        if: steps.audit.outputs.has_vulnerabilities == 'true' || steps.outdated.outputs.has_outdated == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+
+            let body = '## Weekly Dependency Audit Report\n\n';
+
+            if (fs.existsSync('audit-report.txt')) {
+              const auditContent = fs.readFileSync('audit-report.txt', 'utf8');
+              body += '### npm Audit Results\n```\n' + auditContent.slice(0, 3000) + '\n```\n\n';
+            }
+
+            if (fs.existsSync('outdated-report.txt')) {
+              const outdatedContent = fs.readFileSync('outdated-report.txt', 'utf8');
+              body += '### Outdated Packages\n```\n' + outdatedContent.slice(0, 3000) + '\n```\n\n';
+            }
+
+            body += '**Action Required:** Review and fix the above vulnerabilities/outdated packages.\n';
+            body += 'Run `npm audit fix` or `npm update` to address these issues.\n';
+
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `[Dependency Audit] Vulnerabilities found - ${new Date().toISOString().slice(0, 10)}`,
+              body: body,
+              labels: ['security', 'dependencies', 'automated']
+            });
+
+      - name: No vulnerabilities found
+        if: steps.audit.outputs.has_vulnerabilities != 'true' && steps.outdated.outputs.has_outdated != 'true'
+        run: echo "All dependencies are up to date and secure."

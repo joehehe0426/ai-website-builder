@@ -1,0 +1,57 @@
+module.exports = {
+  extends: ["@commitlint/config-conventional"],
+  rules: {
+    "type-enum": [
+      2,
+      "always",
+      [
+        "feat",
+        "fix",
+        "docs",
+        "style",
+        "refactor",
+        "perf",
+        "test",
+        "chore",
+        "revert",
+        "ci",
+        "security",
+      ],
+    ],
+    "scope-enum": [
+      2,
+      "always",
+      [
+        "builder",
+        "preview",
+        "api",
+        "ui",
+        "auth",
+        "dashboard",
+        "deploy",
+        "ai-engine",
+        "templates",
+        "landing",
+        "settings",
+        "db",
+        "config",
+        "deps",
+        "ci",
+        "security",
+        "docs",
+        "test",
+        "infra",
+      ],
+    ],
+    "scope-empty": [2, "never"],
+    "subject-case": [2, "always", "sentence-case"],
+    "subject-max-length": [2, "always", 72],
+    "header-max-length": [2, "always", 100],
+    "body-max-line-length": [2, "always", 100],
+    "footer-max-line-length": [2, "always", 100],
+  },
+  helpUrl:
+    "See commitlint.config.js for valid types and scopes.\n" +
+    "Format: <type>(<scope>): <subject>\n" +
+    "Example: feat(builder): add AI section generation mode",
+};

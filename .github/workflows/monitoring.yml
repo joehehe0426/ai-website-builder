@@ -1,0 +1,123 @@
+name: Uptime Monitoring
+
+on:
+  schedule:
+    - cron: "*/5 * * * *" # Every 5 minutes
+  workflow_dispatch:
+
+jobs:
+  uptime-check:
+    name: Uptime Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check production health endpoint
+        id: health-check
+        continue-on-error: true
+        run: |
+          STATUS_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+            --max-time 10 \
+            --retry 2 \
+            --retry-delay 5 \
+            "https://ai-website-builder.vercel.app/api/health" 2>/dev/null || echo "000")
+
+          RESPONSE_TIME=$(curl -s -o /dev/null -w "%{time_total}" \
+            --max-time 10 \
+            "https://ai-website-builder.vercel.app/api/health" 2>/dev/null || echo "0")
+
+          echo "status_code=$STATUS_CODE" >> $GITHUB_OUTPUT
+          echo "response_time=$RESPONSE_TIME" >> $GITHUB_OUTPUT
+
+          if [ "$STATUS_CODE" != "200" ]; then
+            echo "Health check failed with status: $STATUS_CODE"
+            exit 1
+          fi
+
+          echo "Health check passed: $STATUS_CODE in ${RESPONSE_TIME}s"
+
+      - name: Notify Slack on failure
+        if: failure()
+        uses: slackapi/slack-github-action@v1.26.0
+        with:
+          payload: |
+            {
+              "text": "Production health check failed! Status: ${{ steps.health-check.outputs.status_code }}",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*:red_circle: Production Health Check Failed*\nStatus: `${{ steps.health-check.outputs.status_code }}`\nResponse Time: `${{ steps.health-check.outputs.response_time }}s`\nEnvironment: `production`\nTime: <!date^$(date +%s)^{date_pretty} at {time}|now>"
+                  }
+                },
+                {
+                  "type": "actions",
+                  "elements": [
+                    {
+                      "type": "button",
+                      "text": {
+                        "type": "plain_text",
+                        "text": "View Deployment"
+                      },
+                      "url": "https://vercel.com/${{ github.repository }}/deployments"
+                    },
+                    {
+                      "type": "button",
+                      "text": {
+                        "type": "plain_text",
+                        "text": "Check Monitoring"
+                      },
+                      "url": "https://status.example.com"
+                    }
+                  ]
+                }
+              ]
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_MONITORING_WEBHOOK_URL }}
+          SLACK_WEBHOOK_TYPE: INCOMING_WEBHOOK
+
+      - name: Check SSL certificate expiry
+        id: ssl-check
+        continue-on-error: true
+        run: |
+          EXPIRY_DATE=$(echo | openssl s_client -servername ai-website-builder.vercel.app \
+            -connect ai-website-builder.vercel.app:443 2>/dev/null | \
+            openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+
+          if [ -z "$EXPIRY_DATE" ]; then
+            echo "Could not check SSL certificate expiry"
+            exit 0
+          fi
+
+          EXPIRY_EPOCH=$(date -d "$EXPIRY_DATE" +%s 2>/dev/null)
+          NOW_EPOCH=$(date +%s)
+          DAYS_LEFT=$(( ($EXPIRY_EPOCH - $NOW_EPOCH) / 86400 ))
+
+          echo "days_left=$DAYS_LEFT" >> $GITHUB_OUTPUT
+          echo "SSL certificate expires in $DAYS_LEFT days"
+
+          if [ "$DAYS_LEFT" -lt 14 ]; then
+            echo "SSL certificate expiring soon!"
+            exit 1
+          fi
+
+      - name: Notify on SSL expiry
+        if: failure() && steps.ssl-check.outputs.days_left < 14
+        uses: slackapi/slack-github-action@v1.26.0
+        with:
+          payload: |
+            {
+              "text": "SSL certificate expiring in ${{ steps.ssl-check.outputs.days_left }} days",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*:warning: SSL Certificate Expiring*\nDays remaining: `${{ steps.ssl-check.outputs.days_left }}`\nDomain: `ai-website-builder.vercel.app`"
+                  }
+                }
+              ]
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_MONITORING_WEBHOOK_URL }}
+          SLACK_WEBHOOK_TYPE: INCOMING_WEBHOOK

@@ -1,0 +1,86 @@
+# Cloudflare Tunnel Configuration
+# Run: docker compose -f cloudflare-tunnel.yml up -d
+#
+# This creates a secure tunnel for preview deployments.
+# Each preview gets a *.preview subdomain routed through Cloudflare.
+#
+# Prerequisites:
+#   1. Install cloudflared (docker image: cloudflare/cloudflared)
+#   2. Authenticate: cloudflared tunnel login
+#   3. Create tunnel: cloudflared tunnel create website-builder-preview
+#   4. Set TUNNEL_ID and TUNNEL_TOKEN in .env or GitHub Secrets
+
+version: "3.8"
+
+services:
+  cloudflared-preview:
+    image: cloudflare/cloudflared:latest
+    container_name: website-builder-preview-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN:?err}
+    ports:
+      - "8080:8080" # Health check port
+    healthcheck:
+      test: ["CMD", "cloudflared", "healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - preview-network
+
+  # Local preview server for tunnel to point at
+  preview-server:
+    image: node:20-alpine
+    container_name: website-builder-preview-server
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - ./preview-builds:/app/builds
+    environment:
+      - PORT=3000
+      - NODE_ENV=production
+    command: >
+      sh -c "
+        apk add --no-cache nginx &&
+        cat > /etc/nginx/nginx.conf << 'NGINX_CONF'
+          events { worker_connections 1024; }
+          http {
+            server {
+              listen 3000;
+              location / {
+                root /app/builds;
+                index index.html;
+                try_files $$uri $$uri/ /index.html;
+              }
+              location /health {
+                return 200 '{\"status\":\"healthy\"}';
+                add_header Content-Type application/json;
+              }
+            }
+          }
+        NGINX_CONF
+        nginx -g 'daemon off;'
+      "
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - preview-network
+
+networks:
+  preview-network:
+    driver: bridge
+
+volumes:
+  preview-builds:
+    driver: local

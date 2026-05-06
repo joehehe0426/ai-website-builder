@@ -1,0 +1,96 @@
+# AI Website Builder - Local Development Environment
+#
+# This Docker Compose setup provides:
+#   - Next.js development server
+#   - PostgreSQL database (matching Supabase local)
+#   - Preview sandbox server (isolated nginx)
+#
+# Usage:
+#   docker compose up -d              # Start all services
+#   docker compose logs -f app        # Follow app logs
+#   docker compose down               # Stop all services
+#   docker compose down -v            # Stop and delete volumes
+
+version: "3.8"
+
+services:
+  # Main Next.js application
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+      args:
+        NODE_VERSION: "20"
+    container_name: ai-website-builder-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.local
+    environment:
+      - NODE_ENV=development
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/website_builder
+      - NEXTAUTH_URL=http://localhost:3000
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # PostgreSQL database (local Supabase equivalent)
+  db:
+    image: supabase/postgres:15.1.1.116
+    container_name: ai-website-builder-db
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=website_builder
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./supabase/seed.sql:/docker-entrypoint-initdb.d/seed.sql
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Preview sandbox (isolated iframe target)
+  preview-sandbox:
+    image: nginx:alpine
+    container_name: ai-website-builder-preview-sandbox
+    restart: unless-stopped
+    ports:
+      - "3001:80"
+    volumes:
+      - ./preview-sandbox.conf:/etc/nginx/conf.d/default.conf
+      - ./preview-builds:/usr/share/nginx/html:ro
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:80/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  postgres-data:
+    driver: local
