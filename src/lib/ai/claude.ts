@@ -2,11 +2,14 @@ import Anthropic from '@anthropic-ai/sdk';
 import { ANTHROPIC_MODEL, MAX_TOKENS } from '@/lib/constants';
 
 // ---------------------------------------------------------------------------
-// Claude API integration
+// OpenRouter-powered Claude API integration
+// Routes through OpenRouter (https://openrouter.ai) which supports the
+// Anthropic Messages API natively, including tool-use.
 // ---------------------------------------------------------------------------
 
 const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY,
+  apiKey: process.env.OPENROUTER_API_KEY ?? '',
+  baseURL: 'https://openrouter.ai/api/v1',
 });
 
 const SYSTEM_PROMPT = `You are an expert web developer specializing in modern, responsive HTML/CSS/JS. You generate complete, production-ready web pages using Tailwind CSS v4.

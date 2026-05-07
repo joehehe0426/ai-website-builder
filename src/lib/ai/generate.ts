@@ -83,10 +83,10 @@ export function assembleHtml(sections: Section[]): string {
 // ---------------------------------------------------------------------------
 
 /**
- * Check if the Claude API key is configured.
+ * Check if the OpenRouter / Claude API key is configured.
  */
 function claudeAvailable(): boolean {
-  return !!process.env.ANTHROPIC_API_KEY;
+  return !!process.env.OPENROUTER_API_KEY;
 }
 
 /**
