@@ -22,6 +22,7 @@ import {
   Loader2,
   Bot,
   MessageCircle,
+  Lightbulb,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -332,6 +333,30 @@ function WebsiteAnalyzerSection() {
                       </div>
                       <p className="text-xs text-zinc-400 mt-1">{score.label}</p>
                     </div>
+                  ))}
+                </div>
+              </GlassCard>
+
+              {/* Recommendations */}
+              <GlassCard className="p-8 mt-6">
+                <div className="flex items-center gap-3 mb-6">
+                  <Lightbulb className="h-5 w-5 text-amber-400" />
+                  <h3 className="text-white font-semibold text-lg">AI Recommendations</h3>
+                </div>
+                <div className="space-y-4">
+                  {result.recommendations.map((rec, i) => (
+                    <motion.div
+                      key={i}
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: i * 0.15 }}
+                      className="flex items-start gap-3"
+                    >
+                      <div className="mt-1 h-5 w-5 rounded-full bg-amber-400/20 flex items-center justify-center shrink-0">
+                        <div className="h-2 w-2 rounded-full bg-amber-400" />
+                      </div>
+                      <p className="text-sm text-zinc-300 leading-relaxed">{rec}</p>
+                    </motion.div>
                   ))}
                 </div>
               </GlassCard>

@@ -147,6 +147,7 @@ export interface AnalyzerResult {
   aiReadiness: number;
   mobileScore: number;
   overall: number;
+  recommendations: string[];
 }
 
 interface AnalyzerState {
@@ -170,14 +171,32 @@ export const useAnalyzerStore = create<AnalyzerState>((set) => ({
     set({ analyzing: true, result: null });
     // Simulate analysis with mock scores after 2 seconds
     setTimeout(() => {
+      const loadTime = Math.round((3.2 + Math.random() * 4) * 10) / 10;
+      const seoScore = Math.floor(60 + Math.random() * 35);
+      const aiReadiness = Math.floor(50 + Math.random() * 45);
+      const mobileScore = Math.floor(55 + Math.random() * 40);
+      const overall = Math.floor(60 + Math.random() * 35);
+
+      const reco: string[] = [];
+      if (loadTime > 4) reco.push("Optimize large images (compress to WebP/AVIF) and implement lazy loading to cut load time.");
+      if (loadTime > 3) reco.push("Enable browser caching and consider a CDN to serve assets faster to repeat visitors.");
+      if (seoScore < 75) reco.push("Add descriptive meta titles, meta descriptions, and heading tags (H1/H2) to each page.");
+      if (seoScore < 65) reco.push("Generate an XML sitemap and submit it to Google Search Console for better indexing.");
+      if (mobileScore < 75) reco.push("Use responsive breakpoints (mobile-first) and test touch targets — buttons should be at least 48x48px.");
+      if (mobileScore < 65) reco.push("Eliminate horizontal scroll on mobile by setting overflow-x: hidden and using relative widths.");
+      if (aiReadiness < 70) reco.push("Add semantic HTML5 landmarks (<nav>, <main>, <article>) so AI scrapers understand your page structure.");
+      if (aiReadiness < 60) reco.push("Include structured data (JSON-LD Schema.org markup) to boost AI and LLM comprehension.");
+      if (reco.length === 0) reco.push("Great shape overall! Keep monitoring performance and update content regularly.");
+
       set({
         analyzing: false,
         result: {
-          loadTime: Math.round((3.2 + Math.random() * 4) * 10) / 10,
-          seoScore: Math.floor(60 + Math.random() * 35),
-          aiReadiness: Math.floor(50 + Math.random() * 45),
-          mobileScore: Math.floor(55 + Math.random() * 40),
-          overall: Math.floor(60 + Math.random() * 35),
+          loadTime,
+          seoScore,
+          aiReadiness,
+          mobileScore,
+          overall,
+          recommendations: reco,
         },
       });
     }, 2000);
